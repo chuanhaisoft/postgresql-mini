@@ -61,7 +61,9 @@ jobs:
         run: |
           cd upstream
           export INSTALL_DIRECTORY="$PWD/postgresql-19.0.0-$TARGET"
+          export BUILD_REVISION="$(git rev-parse HEAD)"
           ./scripts/build-windows.sh 19.0.0 "$TARGET" "$VCPKG_TRIPLET"
+          cp LICENSE "$INSTALL_DIRECTORY/"
           python scripts/build-metadata.py "$INSTALL_DIRECTORY" 19.0.0 "$TARGET"
           python scripts/verify-target.py "$INSTALL_DIRECTORY" "$TARGET"
 
