@@ -19,39 +19,70 @@ permissions:
   contents: write
 
 jobs:
+  select-targets:
+    name: Select build targets
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.select.outputs.matrix }}
+    steps:
+      - name: Select requested platform set
+        id: select
+        env:
+          TARGET: ${{ inputs.target }}
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json
+          import os
+
+          targets = [
+              {
+                  "name": "Linux x86_64",
+                  "package_target": "linux-x86_64",
+                  "os": "ubuntu-24.04-arm",
+                  "platform": "linux/amd64",
+                  "target": "x86_64-unknown-linux-gnu",
+                  "arch": "x86_64",
+                  "cflags": "-O2 -march=x86-64",
+                  "runtime": "debian:12.4@sha256:79becb70a6247d277b59c09ca340bbe0349af6aacb5afa90ec349528b53ce2c9",
+              },
+              {
+                  "name": "Linux ARM64",
+                  "package_target": "linux-aarch64",
+                  "os": "ubuntu-latest",
+                  "platform": "linux/arm64/v8",
+                  "target": "aarch64-unknown-linux-gnu",
+                  "arch": "aarch64",
+                  "cflags": "-O2 -march=armv8-a",
+                  "runtime": "debian:12.4@sha256:79becb70a6247d277b59c09ca340bbe0349af6aacb5afa90ec349528b53ce2c9",
+              },
+              {
+                  "name": "macOS x86_64",
+                  "package_target": "macos-x86_64",
+                  "os": "macos-15-intel",
+                  "target": "x86_64-apple-darwin",
+                  "arch": "x86_64",
+              },
+              {
+                  "name": "macOS ARM64",
+                  "package_target": "macos-aarch64",
+                  "os": "macos-15",
+                  "target": "aarch64-apple-darwin",
+                  "arch": "aarch64",
+              },
+          ]
+          requested = os.environ["TARGET"]
+          selected = [item for item in targets if requested == "all" or item["package_target"] == requested]
+          if not selected:
+              raise SystemExit(f"No matching build target: {requested}")
+          print("matrix=" + json.dumps({"include": selected}, separators=(",", ":")))
+          PY
+
   build:
     name: ${{ matrix.name }}
-    if: ${{ inputs.target == 'all' || inputs.target == matrix.package_target }}
+    needs: select-targets
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - name: Linux x86_64
-            package_target: linux-x86_64
-            os: ubuntu-24.04-arm
-            platform: linux/amd64
-            target: x86_64-unknown-linux-gnu
-            arch: x86_64
-            cflags: -O2 -march=x86-64
-            runtime: debian:12.4@sha256:79becb70a6247d277b59c09ca340bbe0349af6aacb5afa90ec349528b53ce2c9
-          - name: Linux ARM64
-            package_target: linux-aarch64
-            os: ubuntu-latest
-            platform: linux/arm64/v8
-            target: aarch64-unknown-linux-gnu
-            arch: aarch64
-            cflags: -O2 -march=armv8-a
-            runtime: debian:12.4@sha256:79becb70a6247d277b59c09ca340bbe0349af6aacb5afa90ec349528b53ce2c9
-          - name: macOS x86_64
-            package_target: macos-x86_64
-            os: macos-15-intel
-            target: x86_64-apple-darwin
-            arch: x86_64
-          - name: macOS ARM64
-            package_target: macos-aarch64
-            os: macos-15
-            target: aarch64-apple-darwin
-            arch: aarch64
+      matrix: ${{ fromJSON(needs.select-targets.outputs.matrix) }}
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -156,7 +187,7 @@ jobs:
 
   publish:
     name: Add tested Unix B packages to the 19.0.0 release
-    needs: build
+    needs: [select-targets, build]
     runs-on: ubuntu-latest
     steps:
       - name: Download all platform artifacts
