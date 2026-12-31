@@ -4,6 +4,20 @@ The build script downloads official PostgreSQL 19.0.0 binaries from
 `theseus-rs/postgresql-binaries`, verifies each archive with SHA-256, and
 creates platform-specific server packages.
 
+## Downloads
+
+Prebuilt packages are available from the
+[PostgreSQL Mini 19.0.0 release](https://github.com/chuanhaisoft/postgresql-mini/releases/tag/v19.0.0):
+
+- Windows x86-64
+- Windows ARM64
+- macOS x86-64
+- macOS ARM64
+- Linux x86-64
+- Linux ARM64
+
+Verify downloaded assets with `SHA256SUMS.txt`.
+
 ## Build
 
 ```bash
