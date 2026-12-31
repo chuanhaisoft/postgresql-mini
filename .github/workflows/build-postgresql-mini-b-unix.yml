@@ -1,0 +1,162 @@
+name: Build PostgreSQL Mini B (Linux and macOS)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Linux x86_64
+            os: ubuntu-24.04-arm
+            platform: linux/amd64
+            target: x86_64-unknown-linux-gnu
+            arch: x86_64
+            cflags: -O2 -march=x86-64
+            runtime: debian:12.4@sha256:79becb70a6247d277b59c09ca340bbe0349af6aacb5afa90ec349528b53ce2c9
+          - name: Linux ARM64
+            os: ubuntu-latest
+            platform: linux/arm64/v8
+            target: aarch64-unknown-linux-gnu
+            arch: aarch64
+            cflags: -O2 -march=armv8-a
+            runtime: debian:12.4@sha256:79becb70a6247d277b59c09ca340bbe0349af6aacb5afa90ec349528b53ce2c9
+          - name: macOS x86_64
+            os: macos-15-intel
+            target: x86_64-apple-darwin
+            arch: x86_64
+          - name: macOS ARM64
+            os: macos-15
+            target: aarch64-apple-darwin
+            arch: aarch64
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out PostgreSQL Mini
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+
+      - name: Check out pinned PostgreSQL binary build recipe
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          repository: theseus-rs/postgresql-binaries
+          ref: 19.0.0
+          path: upstream
+
+      - name: Disable ICU and OpenSSL in the pinned build
+        env:
+          PLATFORM: ${{ contains(matrix.target, 'linux') && 'linux' || 'macos' }}
+        run: python3 scripts/patch-postgresql-mini-unix-build.py --platform "$PLATFORM" --upstream upstream
+
+      - name: Compile PostgreSQL 19.0.0 (Linux)
+        if: contains(matrix.target, 'linux')
+        env:
+          TARGET: ${{ matrix.target }}
+          PLATFORM: ${{ matrix.platform }}
+          TARGET_CFLAGS: ${{ matrix.cflags }}
+        run: |
+          cd upstream
+          export BUILD_REVISION="$(git rev-parse HEAD)"
+          ./scripts/build-linux.sh 19.0.0 "$TARGET" "$PLATFORM"
+          cp README.md LICENSE "postgresql-19.0.0-$TARGET/"
+
+      - name: Compile PostgreSQL 19.0.0 (macOS)
+        if: contains(matrix.target, 'apple')
+        env:
+          TARGET: ${{ matrix.target }}
+          VERSION: 19.0.0
+        run: |
+          cd upstream
+          export BUILD_REVISION="$(git rev-parse HEAD)"
+          export INSTALL_DIRECTORY="$PWD/postgresql-19.0.0-$TARGET"
+          ./scripts/build-macos.sh 19.0.0 "$TARGET"
+          python3 scripts/build-metadata.py "$INSTALL_DIRECTORY" 19.0.0 "$TARGET"
+          python3 scripts/verify-target.py "$INSTALL_DIRECTORY" "$TARGET"
+          cp README.md LICENSE "$INSTALL_DIRECTORY/"
+
+      - name: Test Linux B package in its runtime image
+        if: contains(matrix.target, 'linux')
+        env:
+          TARGET: ${{ matrix.target }}
+          PLATFORM: ${{ matrix.platform }}
+          RUNTIME: ${{ matrix.runtime }}
+        run: |
+          package="upstream/postgresql-19.0.0-$TARGET"
+          docker run --rm --user nobody --platform "$PLATFORM" \
+            --volume "$PWD/$package:/opt/package:ro" \
+            --volume "$PWD/scripts/test-postgresql-mini-unix.sh:/opt/test.sh:ro" \
+            "$RUNTIME" bash /opt/test.sh /opt/package
+
+      - name: Test macOS B package
+        if: contains(matrix.target, 'apple')
+        env:
+          TARGET: ${{ matrix.target }}
+        run: scripts/test-postgresql-mini-unix.sh "upstream/postgresql-19.0.0-$TARGET"
+
+      - name: Prune and package B variant
+        env:
+          ARCH: ${{ matrix.arch }}
+          TARGET: ${{ matrix.target }}
+        run: |
+          package="upstream/postgresql-19.0.0-$TARGET"
+          case "$TARGET" in
+            *linux*) platform=linux ;;
+            *apple*) platform=macos ;;
+          esac
+          python3 build-postgresql-mini.py \
+            --target "$platform-$ARCH" \
+            --prune-existing "$package" \
+            --disable-icu \
+            --disable-ssl
+          python3 scripts/verify-postgresql-mini-unix.py "$package"
+
+      - name: Create B variant archive
+        env:
+          ARCH: ${{ matrix.arch }}
+          TARGET: ${{ matrix.target }}
+        run: |
+          platform=linux
+          case "$TARGET" in *apple*) platform=macos ;; esac
+          package="upstream/postgresql-19.0.0-$TARGET"
+          base="postgresql-mini-19.0.0-b-$platform-$ARCH"
+          tar czf "$base.tar.gz" -C upstream "$(basename "$package")"
+          sha256sum "$base.tar.gz" > "$base.tar.gz.sha256"
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: postgresql-mini-b-${{ matrix.target }}
+          path: postgresql-mini-19.0.0-b-*.tar.gz*
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: Add tested Unix B packages to the 19.0.0 release
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download all platform artifacts
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Generate checksums and upload packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          cd release-assets
+          sha256sum postgresql-mini-19.0.0-b-*.tar.gz | sort > SHA256SUMS-B-UNIX.txt
+          gh release upload v19.0.0 \
+            postgresql-mini-19.0.0-b-*.tar.gz \
+            postgresql-mini-19.0.0-b-*.tar.gz.sha256 \
+            SHA256SUMS-B-UNIX.txt \
+            --repo "$GH_REPO" --clobber

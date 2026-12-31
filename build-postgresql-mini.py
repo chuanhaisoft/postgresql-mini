@@ -2,6 +2,7 @@
 
 import argparse
 import hashlib
+import fnmatch
 import shutil
 import sys
 import tarfile
@@ -56,6 +57,10 @@ WINDOWS_SERVER_MODULES = {
     "libpqwalreceiver.dll",
     "pgoutput.dll",
     "plpgsql.dll",
+}
+UNIX_B_FEATURE_PATTERNS = {
+    "icu": ("libicu*.so*", "libicu*.dylib", "icudt*.dat"),
+    "ssl": ("libssl*.so*", "libcrypto*.so*", "libssl*.dylib", "libcrypto*.dylib"),
 }
 
 
@@ -123,6 +128,11 @@ def prune(
     disable_ssl: bool = False,
 ) -> None:
     runtime_dlls = windows_runtime_dlls(arch, disable_icu, disable_ssl)
+    disabled_patterns = []
+    if disable_icu:
+        disabled_patterns.extend(UNIX_B_FEATURE_PATTERNS["icu"])
+    if disable_ssl:
+        disabled_patterns.extend(UNIX_B_FEATURE_PATTERNS["ssl"])
     bin_dir = root / "bin"
     if bin_dir.is_dir():
         for path in bin_dir.iterdir():
@@ -169,15 +179,23 @@ def prune(
                 if path.exists():
                     shutil.rmtree(path)
         for path in lib_dir.rglob("*"):
+            if (path.is_file() or path.is_symlink()) and any(
+                fnmatch.fnmatch(path.name, pattern) for pattern in disabled_patterns
+            ):
+                path.unlink()
+        for path in lib_dir.rglob("*"):
             if not path.is_file():
                 continue
             if path.suffix.lower() in {".a", ".la", ".lib", ".pc"}:
                 path.unlink()
 
-    if platform == "windows":
-        include_dir = root / "include"
-        if include_dir.exists():
-            shutil.rmtree(include_dir)
+    include_dir = root / "include"
+    if include_dir.exists():
+        shutil.rmtree(include_dir)
+    for name in ("pgxs", "pkgconfig"):
+        path = lib_dir / name
+        if path.exists():
+            shutil.rmtree(path)
 
     for name in ("README.md", "build-manifest.json", "runtime-dependencies.json",
                  "source-input.json", "target-validation.json"):
@@ -197,6 +215,14 @@ def prune(
         missing = [path.relative_to(root) for path in required_files if not path.is_file()]
         if missing:
             raise RuntimeError(f"Missing required Windows runtime files: {', '.join(map(str, missing))}")
+    if disabled_patterns:
+        remaining = [
+            path.relative_to(root)
+            for path in root.rglob("*")
+            if any(fnmatch.fnmatch(path.name, pattern) for pattern in disabled_patterns)
+        ]
+        if remaining:
+            raise RuntimeError(f"Disabled runtime libraries remain: {', '.join(map(str, remaining))}")
 
 
 def total_size(root: Path) -> int:
@@ -227,8 +253,8 @@ def main() -> int:
         if args.target[0] == "all":
             parser.error("--prune-existing cannot be used with --target all")
         platform, arch = args.target[0].split("-", 1)
-        if platform != "windows":
-            parser.error("--prune-existing currently supports Windows packages only")
+        if platform not in {"windows", "linux", "macos"}:
+            parser.error("--prune-existing requires a supported desktop platform")
         prune(args.prune_existing, platform, arch, args.disable_icu, args.disable_ssl)
         print(f"{platform}/{arch}: {total_size(args.prune_existing) / 1024 / 1024:.1f} MiB")
         return 0
