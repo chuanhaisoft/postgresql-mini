@@ -1,0 +1,133 @@
+name: Build PostgreSQL Mini B (Windows)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Windows ${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            target: x86_64-pc-windows-msvc
+            runner: windows-latest
+            msvc_arch: x64
+            python_arch: x64
+            vcpkg_triplet: x64-windows
+          - arch: aarch64
+            target: aarch64-pc-windows-msvc
+            runner: windows-11-arm
+            msvc_arch: arm64
+            python_arch: arm64
+            vcpkg_triplet: arm64-windows
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out PostgreSQL Mini
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+
+      - name: Check out pinned PostgreSQL binary build recipe
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          repository: theseus-rs/postgresql-binaries
+          ref: 19.0.0
+          path: upstream
+
+      - name: Set up Python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.x"
+          architecture: ${{ matrix.python_arch }}
+
+      - name: Configure MSVC
+        uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756
+        with:
+          arch: ${{ matrix.msvc_arch }}
+
+      - name: Disable ICU and OpenSSL in the pinned build
+        run: python scripts/patch-postgresql-mini-build.py upstream/scripts/build-windows.sh
+
+      - name: Compile PostgreSQL 19.0.0
+        env:
+          TARGET: ${{ matrix.target }}
+          VCPKG_TRIPLET: ${{ matrix.vcpkg_triplet }}
+        run: |
+          cd upstream
+          export INSTALL_DIRECTORY="$PWD/postgresql-19.0.0-$TARGET"
+          ./scripts/build-windows.sh 19.0.0 "$TARGET" "$VCPKG_TRIPLET"
+          python scripts/build-metadata.py "$INSTALL_DIRECTORY" 19.0.0 "$TARGET"
+          python scripts/verify-target.py "$INSTALL_DIRECTORY" "$TARGET"
+
+      - name: Prune and test the embedded server
+        env:
+          ARCH: ${{ matrix.arch }}
+          TARGET: ${{ matrix.target }}
+        run: |
+          install="upstream/postgresql-19.0.0-$TARGET"
+          psql="$(cygpath -u "$RUNNER_TEMP")/psql.exe"
+          cp "$install/bin/psql.exe" "$psql"
+          python build-postgresql-mini.py \
+            --target "windows-$ARCH" \
+            --prune-existing "$install" \
+            --disable-icu \
+            --disable-ssl
+          pwsh -File scripts/test-postgresql-mini-windows.ps1 \
+            -PackageRoot "$(cygpath -w "$PWD/$install")" \
+            -PsqlExecutable "$(cygpath -w "$psql")"
+
+      - name: Create B variant archive
+        env:
+          ARCH: ${{ matrix.arch }}
+          TARGET: ${{ matrix.target }}
+        run: |
+          python - "$ARCH" "$TARGET" <<'PY'
+          import sys
+          import zipfile
+          from pathlib import Path
+
+          arch, target = sys.argv[1:]
+          install = Path("upstream") / f"postgresql-19.0.0-{target}"
+          base = f"postgresql-mini-19.0.0-b-windows-{arch}"
+          archive = Path(f"{base}.zip")
+          with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as output:
+              for path in sorted(install.rglob("*")):
+                  if path.is_file():
+                      output.write(path, Path(base) / path.relative_to(install))
+          PY
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: postgresql-mini-b-windows-${{ matrix.arch }}
+          path: postgresql-mini-19.0.0-b-windows-${{ matrix.arch }}.zip
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: Add tested B packages to the 19.0.0 release
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download both architecture artifacts
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Generate checksums and upload packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          cd release-assets
+          sha256sum postgresql-mini-19.0.0-b-windows-*.zip | sort > SHA256SUMS-B.txt
+          gh release upload v19.0.0 \
+            postgresql-mini-19.0.0-b-windows-*.zip SHA256SUMS-B.txt \
+            --repo "$GH_REPO" --clobber

@@ -78,3 +78,11 @@ requires rebuilding PostgreSQL rather than pruning the existing binaries.
 Measured on the upstream 19.0.0 archives, Windows x86-64 shrinks from
 123.38 MiB / 2,913 files to 57.57 MiB / 688 files; Windows ARM64 shrinks from
 125.32 MiB / 2,913 files to 57.67 MiB / 688 files.
+
+## Windows B variant
+
+The manual `Build PostgreSQL Mini B (Windows)` workflow rebuilds PostgreSQL
+19.0.0 with ICU and SSL disabled, then smoke-tests the server on Windows before
+adding B-specific archives to the release. The original A packages remain
+available. B databases should use UTF-8 and `C` locale, and clients should set
+`sslmode=disable`.

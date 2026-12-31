@@ -103,14 +103,33 @@ def remove_empty_directories(root: Path) -> None:
             directory.rmdir()
 
 
-def prune(root: Path, platform: str, arch: str) -> None:
+def windows_runtime_dlls(arch: str, disable_icu: bool, disable_ssl: bool) -> set[str]:
+    libraries = set(WINDOWS_RUNTIME_DLLS[arch])
+    if disable_icu:
+        libraries.difference_update({"icuuc79.dll", "icuin79.dll", "icudt79.dll"})
+    if disable_ssl:
+        ssl_arch = "x64" if arch == "x86_64" else "arm64"
+        libraries.difference_update(
+            {f"libcrypto-3-{ssl_arch}.dll", f"libssl-3-{ssl_arch}.dll"}
+        )
+    return libraries
+
+
+def prune(
+    root: Path,
+    platform: str,
+    arch: str,
+    disable_icu: bool = False,
+    disable_ssl: bool = False,
+) -> None:
+    runtime_dlls = windows_runtime_dlls(arch, disable_icu, disable_ssl)
     bin_dir = root / "bin"
     if bin_dir.is_dir():
         for path in bin_dir.iterdir():
             if platform == "windows":
                 keep = path.is_file() and (
                     path.name in WINDOWS_SERVER_EXES
-                    or path.name in WINDOWS_RUNTIME_DLLS[arch]
+                    or path.name in runtime_dlls
                 )
             else:
                 keep = path.is_file() and path.name in {"postgres", "initdb", "pg_ctl"}
@@ -171,7 +190,7 @@ def prune(root: Path, platform: str, arch: str) -> None:
     if platform == "windows":
         required_files = (
             [root / "bin" / name for name in WINDOWS_SERVER_EXES]
-            + [root / "bin" / name for name in WINDOWS_RUNTIME_DLLS[arch]]
+            + [root / "bin" / name for name in runtime_dlls]
             + [root / "lib" / name for name in WINDOWS_SERVER_MODULES]
             + [root / "share" / "extension" / "plpgsql.control"]
         )
@@ -197,7 +216,24 @@ def main() -> int:
     )
     parser.add_argument("--work", type=Path, default=Path("/tmp/postgresql-mini-build"))
     parser.add_argument("--output", type=Path, default=Path("postgresql-mini"))
+    parser.add_argument("--prune-existing", type=Path)
+    parser.add_argument("--disable-icu", action="store_true")
+    parser.add_argument("--disable-ssl", action="store_true")
     args = parser.parse_args()
+
+    if args.prune_existing:
+        if len(args.target) != 1:
+            parser.error("--prune-existing requires exactly one --target")
+        if args.target[0] == "all":
+            parser.error("--prune-existing cannot be used with --target all")
+        platform, arch = args.target[0].split("-", 1)
+        if platform != "windows":
+            parser.error("--prune-existing currently supports Windows packages only")
+        prune(args.prune_existing, platform, arch, args.disable_icu, args.disable_ssl)
+        print(f"{platform}/{arch}: {total_size(args.prune_existing) / 1024 / 1024:.1f} MiB")
+        return 0
+    if args.disable_icu or args.disable_ssl:
+        parser.error("--disable-icu and --disable-ssl require --prune-existing")
 
     if not args.target or "all" in args.target:
         targets = list(ASSETS)
