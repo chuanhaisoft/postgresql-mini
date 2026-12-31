@@ -21,15 +21,13 @@ PATCHES = {
     },
     "macos": {
         "scripts/configure-macos.sh": (
-            ("brew install --overwrite python@3.12\n",
-             "brew install --overwrite python@3.12\n"
-             "if brew list --versions openssl@1.1 >/dev/null; then\n"
-             "    brew unlink openssl@1.1\n"
-             "fi\n"),
-            ("fop jq icu4c libxml2 libxslt llvm@16 lz4 openssl@3 pkgconf",
-             "fop jq libxml2 libxslt llvm@16 lz4 pkgconf"),
+            ("brew install --overwrite python@3.12\n", ""),
+            ("fop jq icu4c libxml2 libxslt llvm@16 lz4 openssl@3 pkgconf python@3.13 readline zstd",
+             "fop jq libxml2 libxslt llvm@16 lz4 pkgconf readline zstd"),
             ("for formula in icu4c libxml2 libxslt lz4 openssl@3 readline zstd; do",
              "for formula in libxml2 libxslt lz4 readline zstd; do"),
+            ("export PYTHON=\"$(brew --prefix python@3.13)/bin/python3.13\"\n",
+             "export PYTHON=\"$(command -v python3)\"\n"),
         ),
         "scripts/macos-options.sh": (
             ("--with-icu --without-ldap", "--without-icu --without-ldap"),

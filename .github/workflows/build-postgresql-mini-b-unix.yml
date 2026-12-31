@@ -2,6 +2,18 @@ name: Build PostgreSQL Mini B (Linux and macOS)
 
 on:
   workflow_dispatch:
+    inputs:
+      target:
+        description: Build all Unix targets or one platform
+        type: choice
+        options:
+          - all
+          - linux-x86_64
+          - linux-aarch64
+          - macos-x86_64
+          - macos-aarch64
+        default: all
+        required: true
 
 permissions:
   contents: write
@@ -9,11 +21,13 @@ permissions:
 jobs:
   build:
     name: ${{ matrix.name }}
+    if: ${{ inputs.target == 'all' || inputs.target == matrix.package_target }}
     strategy:
       fail-fast: false
       matrix:
         include:
           - name: Linux x86_64
+            package_target: linux-x86_64
             os: ubuntu-24.04-arm
             platform: linux/amd64
             target: x86_64-unknown-linux-gnu
@@ -21,6 +35,7 @@ jobs:
             cflags: -O2 -march=x86-64
             runtime: debian:12.4@sha256:79becb70a6247d277b59c09ca340bbe0349af6aacb5afa90ec349528b53ce2c9
           - name: Linux ARM64
+            package_target: linux-aarch64
             os: ubuntu-latest
             platform: linux/arm64/v8
             target: aarch64-unknown-linux-gnu
@@ -28,10 +43,12 @@ jobs:
             cflags: -O2 -march=armv8-a
             runtime: debian:12.4@sha256:79becb70a6247d277b59c09ca340bbe0349af6aacb5afa90ec349528b53ce2c9
           - name: macOS x86_64
+            package_target: macos-x86_64
             os: macos-15-intel
             target: x86_64-apple-darwin
             arch: x86_64
           - name: macOS ARM64
+            package_target: macos-aarch64
             os: macos-15
             target: aarch64-apple-darwin
             arch: aarch64
@@ -154,7 +171,16 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           cd release-assets
-          sha256sum postgresql-mini-19.0.0-b-*.tar.gz | sort > SHA256SUMS-B-UNIX.txt
+          if gh release download v19.0.0 \
+            --pattern SHA256SUMS-B-UNIX.txt \
+            --dir previous-checksums 2>/dev/null; then
+            cp previous-checksums/SHA256SUMS-B-UNIX.txt SHA256SUMS-B-UNIX.txt
+          else
+            : > SHA256SUMS-B-UNIX.txt
+          fi
+          sha256sum postgresql-mini-19.0.0-b-*.tar.gz \
+            | sort -k2 >> SHA256SUMS-B-UNIX.txt
+          sort -k2 -u SHA256SUMS-B-UNIX.txt -o SHA256SUMS-B-UNIX.txt
           gh release upload v19.0.0 \
             postgresql-mini-19.0.0-b-*.tar.gz \
             postgresql-mini-19.0.0-b-*.tar.gz.sha256 \
