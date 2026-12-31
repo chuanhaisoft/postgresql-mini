@@ -86,3 +86,11 @@ The manual `Build PostgreSQL Mini B (Windows)` workflow rebuilds PostgreSQL
 adding B-specific archives to the release. The original A packages remain
 available. B databases should use UTF-8 and `C` locale, and clients should set
 `sslmode=disable`.
+
+The tested B packages are available from the same release:
+
+- [Windows x86-64](https://github.com/chuanhaisoft/postgresql-mini/releases/download/v19.0.0/postgresql-mini-19.0.0-b-windows-x86_64.zip) — 15.29 MiB unpacked
+- [Windows ARM64](https://github.com/chuanhaisoft/postgresql-mini/releases/download/v19.0.0/postgresql-mini-19.0.0-b-windows-aarch64.zip) — 15.46 MiB unpacked
+
+Verify these two files with `SHA256SUMS-B.txt`. B removes ICU locale/collation
+support and TLS; use the A package if either capability is required.
