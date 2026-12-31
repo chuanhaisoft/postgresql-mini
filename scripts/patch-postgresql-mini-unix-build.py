@@ -23,7 +23,7 @@ PATCHES = {
         "scripts/configure-macos.sh": (
             ("brew install --overwrite python@3.12\n", ""),
             ("fop jq icu4c libxml2 libxslt llvm@16 lz4 openssl@3 pkgconf python@3.13 readline zstd",
-             "fop jq libxml2 libxslt llvm@16 lz4 pkgconf readline zstd"),
+             "jq libxml2 libxslt llvm@16 lz4 pkgconf readline zstd"),
             ("for formula in icu4c libxml2 libxslt lz4 openssl@3 readline zstd; do",
              "for formula in libxml2 libxslt lz4 readline zstd; do"),
             ("export PYTHON=\"$(brew --prefix python@3.13)/bin/python3.13\"\n",
