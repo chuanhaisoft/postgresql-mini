@@ -58,7 +58,23 @@ Each package keeps:
 - Server executables: `postgres`, `initdb`, and `pg_ctl`
 - Runtime libraries and core PostgreSQL data
 - Core `plpgsql` extension files
+- Core text-search and replication modules
 - `LICENSE` and `COPYRIGHT`
-- Runtime DLLs on Windows
+- Required runtime DLLs on Windows
 
 The package does not contain `psql` or other PostgreSQL command-line tools.
+
+Windows packages also remove Python, development headers/libraries, encoding
+conversion modules, and optional contrib extensions. Their runtime DLL set is
+based on the recursive PE import closure of the server executables and `libpq`.
+They still depend on the Microsoft Visual C++ runtime being available on the
+target system (or bundled by the Flutter app).
+Use UTF-8 databases; the non-UTF-8 encoding conversion modules are omitted.
+
+The Windows package keeps ICU, OpenSSL, XML, LZ4, and Zstandard DLLs because
+the upstream PostgreSQL executables import them. Removing those libraries
+requires rebuilding PostgreSQL rather than pruning the existing binaries.
+
+Measured on the upstream 19.0.0 archives, Windows x86-64 shrinks from
+123.38 MiB / 2,913 files to 57.57 MiB / 688 files; Windows ARM64 shrinks from
+125.32 MiB / 2,913 files to 57.67 MiB / 688 files.

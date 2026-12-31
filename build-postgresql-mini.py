@@ -23,6 +23,40 @@ ASSETS = {
 }
 
 WINDOWS_SERVER_EXES = {"postgres.exe", "initdb.exe", "pg_ctl.exe"}
+WINDOWS_RUNTIME_DLLS = {
+    "x86_64": {
+        "libpq.dll",
+        "libcrypto-3-x64.dll",
+        "libssl-3-x64.dll",
+        "icuuc79.dll",
+        "icuin79.dll",
+        "icudt79.dll",
+        "libxml2.dll",
+        "iconv-2.dll",
+        "libz.dll",
+        "lz4.dll",
+        "zstd.dll",
+    },
+    "aarch64": {
+        "libpq.dll",
+        "libcrypto-3-arm64.dll",
+        "libssl-3-arm64.dll",
+        "icuuc79.dll",
+        "icuin79.dll",
+        "icudt79.dll",
+        "libxml2.dll",
+        "iconv-2.dll",
+        "libz.dll",
+        "lz4.dll",
+        "zstd.dll",
+    },
+}
+WINDOWS_SERVER_MODULES = {
+    "dict_snowball.dll",
+    "libpqwalreceiver.dll",
+    "pgoutput.dll",
+    "plpgsql.dll",
+}
 
 
 def download(url: str, destination: Path) -> None:
@@ -69,14 +103,14 @@ def remove_empty_directories(root: Path) -> None:
             directory.rmdir()
 
 
-def prune(root: Path, platform: str) -> None:
+def prune(root: Path, platform: str, arch: str) -> None:
     bin_dir = root / "bin"
     if bin_dir.is_dir():
         for path in bin_dir.iterdir():
             if platform == "windows":
                 keep = path.is_file() and (
                     path.name in WINDOWS_SERVER_EXES
-                    or path.suffix.lower() == ".dll"
+                    or path.name in WINDOWS_RUNTIME_DLLS[arch]
                 )
             else:
                 keep = path.is_file() and path.name in {"postgres", "initdb", "pg_ctl"}
@@ -106,11 +140,25 @@ def prune(root: Path, platform: str) -> None:
 
     lib_dir = root / "lib"
     if lib_dir.is_dir():
+        if platform == "windows":
+            for path in lib_dir.iterdir():
+                if path.is_file() and path.suffix.lower() == ".dll":
+                    if path.name not in WINDOWS_SERVER_MODULES:
+                        path.unlink()
+            for name in ("pgxs", "pkgconfig"):
+                path = lib_dir / name
+                if path.exists():
+                    shutil.rmtree(path)
         for path in lib_dir.rglob("*"):
             if not path.is_file():
                 continue
             if path.suffix.lower() in {".a", ".la", ".lib", ".pc"}:
                 path.unlink()
+
+    if platform == "windows":
+        include_dir = root / "include"
+        if include_dir.exists():
+            shutil.rmtree(include_dir)
 
     for name in ("README.md", "build-manifest.json", "runtime-dependencies.json",
                  "source-input.json", "target-validation.json"):
@@ -119,6 +167,17 @@ def prune(root: Path, platform: str) -> None:
             path.unlink()
 
     remove_empty_directories(root)
+
+    if platform == "windows":
+        required_files = (
+            [root / "bin" / name for name in WINDOWS_SERVER_EXES]
+            + [root / "bin" / name for name in WINDOWS_RUNTIME_DLLS[arch]]
+            + [root / "lib" / name for name in WINDOWS_SERVER_MODULES]
+            + [root / "share" / "extension" / "plpgsql.control"]
+        )
+        missing = [path.relative_to(root) for path in required_files if not path.is_file()]
+        if missing:
+            raise RuntimeError(f"Missing required Windows runtime files: {', '.join(map(str, missing))}")
 
 
 def total_size(root: Path) -> int:
@@ -137,7 +196,7 @@ def main() -> int:
         default=[],
     )
     parser.add_argument("--work", type=Path, default=Path("/tmp/postgresql-mini-build"))
-    parser.add_argument("--output", type=Path, default=Path("/root/postgresql-mini"))
+    parser.add_argument("--output", type=Path, default=Path("postgresql-mini"))
     args = parser.parse_args()
 
     if not args.target or "all" in args.target:
@@ -162,7 +221,7 @@ def main() -> int:
         if extract_dir.exists():
             shutil.rmtree(extract_dir)
         source_root = extract(archive, extract_dir)
-        prune(source_root, platform)
+        prune(source_root, platform, arch)
 
         destination = args.output / platform / arch
         if destination.exists():
