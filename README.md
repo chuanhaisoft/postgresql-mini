@@ -81,11 +81,12 @@ Measured on the upstream 19.0.0 archives, Windows x86-64 shrinks from
 
 ## Windows B variant
 
-The manual `Build PostgreSQL Mini B (Windows)` workflow rebuilds PostgreSQL
-19.0.0 with ICU and SSL disabled, then smoke-tests the server on Windows before
-adding B-specific archives to the release. The original A packages remain
-available. B databases should use UTF-8 and `C` locale, and clients should set
-`sslmode=disable`.
+The manual `Build PostgreSQL Mini B` workflows rebuild PostgreSQL 19.0.0 with
+ICU and SSL disabled, then smoke-test the server natively before adding
+B-specific archives to the release. PL/Python is disabled too, so its Python
+runtime cannot reintroduce an OpenSSL dependency. The original A packages
+remain available. B databases should use UTF-8 and `C` locale, and clients
+should set `sslmode=disable`.
 
 The tested B packages are available from the same release:
 

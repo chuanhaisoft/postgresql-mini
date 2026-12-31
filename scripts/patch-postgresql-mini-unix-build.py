@@ -11,6 +11,8 @@ PATCHES = {
             ("        libssl-dev \\\n", ""),
             ("      --with-icu \\\n", "      --without-icu \\\n"),
             ("      --with-openssl \\\n", "      --without-openssl \\\n"),
+            ("      $([ $major_version -ge 15 ] && echo \"--with-python\") \\\n",
+             "      --without-python \\\n"),
         ),
     },
     "macos": {
@@ -28,10 +30,14 @@ PATCHES = {
         "scripts/macos-options.sh": (
             ("--with-icu --without-ldap", "--without-icu --without-ldap"),
             ("--with-lz4 --with-openssl --with-pgport", "--with-lz4 --without-openssl --with-pgport"),
+            ("configure_options+=(--with-python)", "configure_options+=(--without-python)"),
         ),
         "scripts/build-macos.sh": (
             ("for feature in USE_ICU USE_LZ4 USE_OPENSSL USE_LIBXML USE_LIBXSLT; do",
              "for feature in USE_LZ4 USE_LIBXML USE_LIBXSLT; do"),
+            ("if [ \"$major_version\" -ge 15 ]; then\n"
+             "    find \"$INSTALL_DIRECTORY/lib\" -type f \\( -name plpython3.so -o -name plpython3.dylib \\) | grep -q .\n"
+             "fi\n", ""),
         ),
     },
 }
