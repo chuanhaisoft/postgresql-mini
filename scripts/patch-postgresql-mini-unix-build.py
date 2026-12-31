@@ -9,8 +9,12 @@ PATCHES = {
         "dockerfiles/Dockerfile.linux-gnu": (
             ("        libicu-dev \\\n", ""),
             ("        libssl-dev \\\n", ""),
+            ("        libxml2-dev \\\n", ""),
+            ("        libxslt-dev \\\n", ""),
             ("      --with-icu \\\n", "      --without-icu \\\n"),
             ("      --with-openssl \\\n", "      --without-openssl \\\n"),
+            ("      --with-libxml \\\n", "      --without-libxml \\\n"),
+            ("      --with-libxslt \\\n", "      --without-libxslt \\\n"),
             ("      $([ $major_version -ge 15 ] && echo \"--with-python\") \\\n",
              "      --without-python \\\n"),
         ),

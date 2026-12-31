@@ -87,6 +87,8 @@ B-specific archives to the release. PL/Python is disabled too, so its Python
 runtime cannot reintroduce an OpenSSL dependency. The original A packages
 remain available. B databases should use UTF-8 and `C` locale, and clients
 should set `sslmode=disable`.
+The Linux B builds also disable XML/XSLT because the bundled Debian `libxml2`
+links to ICU; macOS and Windows B builds retain XML support.
 
 The tested B packages are available from the same release:
 
