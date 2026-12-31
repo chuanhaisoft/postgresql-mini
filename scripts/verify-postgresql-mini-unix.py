@@ -7,7 +7,9 @@ import sys
 from pathlib import Path
 
 
-FORBIDDEN = re.compile(r"libicu|libssl|libcrypto", re.IGNORECASE)
+FORBIDDEN_DEPENDENCY = re.compile(r"libicu|libssl|libcrypto", re.IGNORECASE)
+ELF_NEEDED = re.compile(r"\(NEEDED\).*Shared library: \[([^\]]+)\]")
+MACHO_DEPENDENCY = re.compile(r"^\s*(\S+\.dylib)(?:\s|$)", re.IGNORECASE)
 SERVER_BINARIES = ("postgres", "initdb", "pg_ctl")
 
 
@@ -37,9 +39,21 @@ def main() -> int:
         if result.returncode != 0:
             continue
         checked += 1
-        matches = FORBIDDEN.findall(result.stdout)
-        if matches:
-            raise RuntimeError(f"Forbidden ICU/OpenSSL dependency in {path.relative_to(root)}")
+        if platform.system() == "Darwin":
+            dependencies = [
+                match.group(1)
+                for line in result.stdout.splitlines()[1:]
+                if (match := MACHO_DEPENDENCY.match(line))
+            ]
+        else:
+            dependencies = [match.group(1) for match in ELF_NEEDED.finditer(result.stdout)]
+        forbidden = [dependency for dependency in dependencies
+                     if FORBIDDEN_DEPENDENCY.search(dependency)]
+        if forbidden:
+            raise RuntimeError(
+                f"Forbidden ICU/OpenSSL dependencies in {path.relative_to(root)}: "
+                + ", ".join(forbidden)
+            )
 
     print(f"Verified {checked} binaries contain no ICU or OpenSSL dependencies")
     return 0

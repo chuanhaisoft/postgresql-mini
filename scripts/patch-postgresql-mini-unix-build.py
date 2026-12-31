@@ -15,6 +15,11 @@ PATCHES = {
     },
     "macos": {
         "scripts/configure-macos.sh": (
+            ("brew install --overwrite python@3.12\n",
+             "if brew list --versions openssl@1.1 >/dev/null; then\n"
+             "    brew unlink openssl@1.1\n"
+             "fi\n"
+             "brew install --overwrite python@3.12\n"),
             ("fop jq icu4c libxml2 libxslt llvm@16 lz4 openssl@3 pkgconf",
              "fop jq libxml2 libxslt llvm@16 lz4 pkgconf"),
             ("for formula in icu4c libxml2 libxslt lz4 openssl@3 readline zstd; do",
