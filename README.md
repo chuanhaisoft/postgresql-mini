@@ -94,6 +94,11 @@ The tested B packages are available from the same release:
 
 - [Windows x86-64](https://github.com/chuanhaisoft/postgresql-mini/releases/download/v19.0.0/postgresql-mini-19.0.0-b-windows-x86_64.zip) — 15.29 MiB unpacked
 - [Windows ARM64](https://github.com/chuanhaisoft/postgresql-mini/releases/download/v19.0.0/postgresql-mini-19.0.0-b-windows-aarch64.zip) — 15.46 MiB unpacked
+- [Linux x86-64](https://github.com/chuanhaisoft/postgresql-mini/releases/download/v19.0.0/postgresql-mini-19.0.0-b-linux-x86_64.tar.gz)
+- [Linux ARM64](https://github.com/chuanhaisoft/postgresql-mini/releases/download/v19.0.0/postgresql-mini-19.0.0-b-linux-aarch64.tar.gz)
+- [macOS x86-64](https://github.com/chuanhaisoft/postgresql-mini/releases/download/v19.0.0/postgresql-mini-19.0.0-b-macos-x86_64.tar.gz)
+- [macOS ARM64](https://github.com/chuanhaisoft/postgresql-mini/releases/download/v19.0.0/postgresql-mini-19.0.0-b-macos-aarch64.tar.gz)
 
-Verify these two files with `SHA256SUMS-B.txt`. B removes ICU locale/collation
-support and TLS; use the A package if either capability is required.
+Verify Windows B packages with `SHA256SUMS-B.txt` and Unix B packages with
+`SHA256SUMS-B-UNIX.txt`. B removes ICU locale/collation support and TLS; use
+the A package if either capability is required.
