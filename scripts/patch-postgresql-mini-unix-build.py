@@ -23,12 +23,10 @@ PATCHES = {
         "scripts/configure-macos.sh": (
             ("brew install --overwrite python@3.12\n",
              "if brew list --versions openssl@1.1 >/dev/null 2>&1; then\n"
-             "    brew unlink openssl@1.1\n"
-             "fi\n"
-             "brew install --overwrite python@3.12\n"
-             "brew link --overwrite python@3.12\n"),
+             "    brew unlink openssl@1.1 || true\n"
+             "fi\n"),
             ("fop jq icu4c libxml2 libxslt llvm@16 lz4 openssl@3 pkgconf python@3.13 readline zstd",
-             "jq libxml2 libxslt llvm@16 lz4 pkgconf readline zstd"),
+             "jq libxml2 libxslt lz4 pkgconf readline zstd"),
             ("for formula in icu4c libxml2 libxslt lz4 openssl@3 readline zstd; do",
              "for formula in libxml2 libxslt lz4 readline zstd; do"),
             ("export PYTHON=\"$(brew --prefix python@3.13)/bin/python3.13\"\n",
@@ -38,12 +36,17 @@ PATCHES = {
             ("--with-icu --without-ldap", "--without-icu --without-ldap"),
             ("--with-lz4 --with-openssl --with-pgport", "--with-lz4 --without-openssl --with-pgport"),
             ("configure_options+=(--with-python)", "configure_options+=(--without-python)"),
+            ("configure_options+=(--with-llvm --with-zstd)", "configure_options+=(--without-llvm --with-zstd)"),
         ),
         "scripts/build-macos.sh": (
             ("for feature in USE_ICU USE_LZ4 USE_OPENSSL USE_LIBXML USE_LIBXSLT; do",
              "for feature in USE_LZ4 USE_LIBXML USE_LIBXSLT; do"),
             ("if [ \"$major_version\" -ge 15 ]; then\n"
              "    find \"$INSTALL_DIRECTORY/lib\" -type f \\( -name plpython3.so -o -name plpython3.dylib \\) | grep -q .\n"
+             "fi\n", ""),
+            ("if [ \"$major_version\" -ge 16 ]; then\n"
+             "    grep -q '^#define USE_LLVM 1$' src/include/pg_config.h\n"
+             "    grep -q '^#define USE_ZSTD 1$' src/include/pg_config.h\n"
              "fi\n", ""),
         ),
     },
